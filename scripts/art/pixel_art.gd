@@ -10,10 +10,10 @@ const TILE := 16
 const ATLAS_SIZE := 256
 
 # ---- 调色板（秋季，低饱和，暖橄榄 + 灰紫，避免霓虹感）----
-const GRASS := Color("719653")
-const GRASS_HI := Color("91b866")
-const GRASS_LO := Color("5e8047")
-const GRASS_DEEP := Color("47653d")
+const GRASS := Color("6d9658")
+const GRASS_HI := Color("a4bc70")
+const GRASS_LO := Color("567b4f")
+const GRASS_DEEP := Color("385c48")
 const DIRT := Color("cba477")
 const DIRT_HI := Color("e5c18c")
 const DIRT_LO := Color("ab8159")
@@ -85,36 +85,15 @@ static func tree(kind: String, variant: int = 0) -> Texture2D:
 		return _tree_cache[key]
 	var img: Image
 	match kind:
-		"pine":
-			img = _make_pine()
-		"blossom", "cherry":
-			img = _make_broadleaf(true, false, variant)
-		"fruit":
-			img = _make_broadleaf(false, true, variant)
-		"bush":
-			img = _make_bush()
-		"crabapple":
-			img = _make_broadleaf(true, false, variant, "crabapple")
-		"ginkgo":
-			img = _make_broadleaf(false, false, variant, "ginkgo")
-		"maple":
-			img = _make_broadleaf(false, false, variant, "maple")
-		"plane":
-			img = _make_broadleaf(false, false, variant, "plane")
-		"cypress":
-			img = _make_cypress()
-		"larch":
-			img = _make_larch()
-		"bamboo":
-			img = _make_bamboo()
-		"willow":
-			img = _make_willow()
-		_:
-			img = _make_broadleaf(false, false, variant)
+		"pine": img = _make_pine()
+		"cypress": img = _make_cypress()
+		"larch": img = _make_larch()
+		"bamboo": img = _make_bamboo()
+		"willow": img = _make_willow()
+		_: img = _make_canopy_tree(kind, variant)
 	var tex := ImageTexture.create_from_image(img)
 	_tree_cache[key] = tex
 	return tex
-
 
 static func external(kind: String, key: String) -> Texture2D:
 	## 外部素材包挂载点：把同名 PNG 放进 assets/sprites/ 就会自动替换程序化素材。
@@ -461,11 +440,11 @@ static func _paint_roof_concrete(img: Image, ox: int, oy: int) -> void:
 
 
 static func _paint_asphalt(img: Image, ox: int, oy: int) -> void:
-	_rect(img, ox, oy, TILE, TILE, Color("626877"))
+	_rect(img, ox, oy, TILE, TILE, Color("555b5d"))
 	for i in 12:
 		var x := int(_rnd(i, 2, 81) * 15)
 		var y := int(_rnd(i, 9, 81) * 15)
-		_put(img, ox + x, oy + y, Color("6b7180") if i % 3 == 0 else Color("5c6270"))
+		_put(img, ox + x, oy + y, Color("626868") if i % 3 == 0 else Color("4c5255"))
 
 
 static func _paint_concrete(img: Image, ox: int, oy: int) -> void:
@@ -693,10 +672,12 @@ static func _paint_water(img: Image, ox: int, oy: int, variant: int) -> void:
 
 
 static func _paint_plaster(img: Image, ox: int, oy: int) -> void:
-	_noise_rect(img, ox, oy, TILE, TILE, Color("efe8d8"), 0.06, 701)
+	_rect(img, ox, oy, TILE, TILE, Color("f2ecde"))
 	# 抹灰墙的错缝分格：比随机噪点更像建筑表面
-	_hline(img, ox, oy + 7, TILE, Color("e3d9c5"))
-	_hline(img, ox, oy + 15, TILE, Color("e3d9c5"))
+	_hline(img, ox, oy + 7, TILE, Color("ded2bd"))
+	_hline(img, ox, oy + 15, TILE, Color("ded2bd"))
+	_hline(img, ox + 1, oy, 8, Color("fff8e9"))
+	_hline(img, ox + 7, oy + 8, 8, Color("fff8e9"))
 	_vline(img, ox + 5, oy, 7, Color("e7ddc9"))
 	_vline(img, ox + 11, oy + 8, 7, Color("e7ddc9"))
 	_put(img, ox + 13, oy + 5, Color("dccfb8"))
@@ -704,7 +685,7 @@ static func _paint_plaster(img: Image, ox: int, oy: int) -> void:
 
 
 static func _paint_brick(img: Image, ox: int, oy: int) -> void:
-	_noise_rect(img, ox, oy, TILE, TILE, Color("ece2d2"), 0.07, 711)
+	_rect(img, ox, oy, TILE, TILE, Color("eee1d0"))
 	for row in range(0, TILE, 5):
 		_hline(img, ox, oy + row + 4, TILE, Color("cdbfa9"))
 		var off := 0 if (row / 5) % 2 == 0 else 4
@@ -724,11 +705,7 @@ static func _paint_wall_stone(img: Image, ox: int, oy: int) -> void:
 
 
 static func _paint_shingle(img: Image, ox: int, oy: int) -> void:
-	var base := Color("e9e9e9")
-	for y in TILE:
-		for x in TILE:
-			var n := (_rnd(x, y, 731) - 0.5) * 0.09
-			_put(img, ox + x, oy + y, _shift(base, n))
+	_rect(img, ox, oy, TILE, TILE, Color("e3e9e6"))
 	for row in range(0, TILE, 5):
 		_hline(img, ox, oy + row, TILE, Color("ffffff"))
 		_hline(img, ox, oy + row + 4, TILE, Color("b9b9b9"))
@@ -768,6 +745,90 @@ static func _paint_gravel(img: Image, ox: int, oy: int) -> void:
 # =====================================================================
 # 树
 # =====================================================================
+
+static func _wood_branch(img: Image, a: Vector2, b: Vector2, width: int) -> void:
+	var steps := maxi(1, ceili(a.distance_to(b)))
+	for step in steps + 1:
+		var p := a.lerp(b, float(step) / steps).round()
+		_disc(img, int(p.x), int(p.y), width, width, Color("493d38"))
+		_disc(img, int(p.x) - 1, int(p.y) - 1, maxi(1, width - 1), maxi(1, width - 1), Color("826044"))
+		_put(img, int(p.x) - width + 1, int(p.y) - 1, Color("bb9561"))
+
+
+static func _make_canopy_tree(kind: String, variant: int) -> Image:
+	var size := Vector2i(64, 88)
+	if kind == "ancient":
+		size = Vector2i(320, 270)
+	elif kind == "poplar":
+		size = Vector2i(86, 156)
+	elif kind == "bush":
+		size = Vector2i(40, 28)
+	var img := Image.create(size.x, size.y, false, Image.FORMAT_RGBA8)
+	img.fill(Color.TRANSPARENT)
+	var palette := [Color("294b40"), Color("3d6748"), Color("62924e"), Color("91b45e"), Color("cad786")]
+	match kind:
+		"ancient": palette = [Color("304d40"), Color("456d45"), Color("73954e"), Color("a5b866"), Color("d6d98e")]
+		"poplar": palette = [Color("2b5146"), Color("46784d"), Color("72a75b"), Color("a6c875"), Color("d2e29a")]
+		"ginkgo": palette = [Color("63513b"), Color("977b40"), Color("c6a64c"), Color("e7c66e"), Color("ffe6a1")]
+		"maple": palette = [Color("63413e"), Color("925248"), Color("bf764f"), Color("e9aa6c"), Color("ffd798")]
+		"blossom", "cherry", "crabapple": palette = [Color("70485b"), Color("a2637e"), Color("cf8c9e"), Color("edb7bf"), Color("ffe0d4")]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = absi(kind.hash()) + variant * 571
+	var root := Vector2(size.x * 0.5, size.y - 3)
+	var fork := Vector2(size.x * 0.48, size.y * 0.56)
+	var trunk := 12 if kind == "ancient" else 3
+	_wood_branch(img, root, fork, trunk)
+	for side in [-1, 1]:
+		_wood_branch(img, root - Vector2(0, size.y * 0.18), root + Vector2(side * trunk * 2, 0), maxi(2, trunk / 3))
+		_wood_branch(img, fork + Vector2(0, size.y * 0.16), Vector2(size.x * (0.5 + side * 0.24), size.y * 0.37), maxi(2, trunk / 2))
+	# Overlapping stepped leaf masses, painted bottom to top with a five-color ramp.
+	var lobes := [Vector3(0.29, 0.54, 0.23), Vector3(0.68, 0.53, 0.25), Vector3(0.17, 0.39, 0.16), Vector3(0.79, 0.37, 0.17), Vector3(0.45, 0.38, 0.28), Vector3(0.65, 0.26, 0.20), Vector3(0.31, 0.24, 0.20), Vector3(0.49, 0.15, 0.18)]
+	if kind == "poplar":
+		lobes = [Vector3(0.35, 0.62, 0.25), Vector3(0.65, 0.56, 0.26), Vector3(0.36, 0.43, 0.24), Vector3(0.61, 0.34, 0.23), Vector3(0.43, 0.22, 0.20), Vector3(0.51, 0.12, 0.13)]
+	if kind == "bush":
+		lobes = [Vector3(0.25, 0.66, 0.22), Vector3(0.68, 0.62, 0.26), Vector3(0.46, 0.42, 0.32)]
+	var shapes: Array[Rect2] = []
+	for l: Vector3 in lobes:
+		var radius := Vector2(size.x * l.z, size.x * l.z * (0.95 if kind == "poplar" else 0.76))
+		var center := Vector2(size.x * l.x + rng.randi_range(-2, 2), size.y * l.y)
+		shapes.append(Rect2(center, radius))
+	# A single crown mask avoids stacked oval outlines; leaf groups carry the light.
+	var leaf_scale := 3 if kind == "ancient" else 2
+	for y in range(1, int(size.y * 0.85)):
+		for x in range(1, size.x - 1):
+			var depth := -1.0
+			var light := 0.0
+			for shape: Rect2 in shapes:
+				var q := (Vector2(x, y) - shape.position) / shape.size
+				var candidate := 1.0 - q.length_squared()
+				if candidate > depth:
+					depth = candidate
+					light = 0.52 - q.y * 0.26 - q.x * 0.15
+			var grain := _rnd(x / leaf_scale, y / leaf_scale, 817 + variant * 13)
+			if depth < 0.035 + grain * 0.09:
+				continue
+			light += (grain - 0.5) * 0.38 + sin(x * 0.29 + y * 0.13) * 0.08
+			var tone := clampi(int(light * 4.0), 1, 4)
+			if depth < 0.14:
+				tone = 1
+			_put(img, x, y, palette[tone])
+	for i in int(size.x * size.y / 23.0):
+		var x := rng.randi_range(2, size.x - 4)
+		var y := rng.randi_range(2, int(size.y * 0.75))
+		if img.get_pixel(x, y) == palette[3] and img.get_pixel(x + 2, y) == palette[3]:
+			_hline(img, x, y, 3, palette[4])
+			_put(img, x + 1, y - 1, palette[4])
+	if kind == "ancient":
+		for i in 24:
+			var y := rng.randi_range(int(size.y * 0.68), size.y - 8)
+			var x := rng.randi_range(int(root.x) - 9, int(root.x) + 7)
+			_vline(img, x, y, rng.randi_range(3, 8), Color("514735"))
+			_put(img, x - 1, y + 1, Color("c2a171"))
+		_disc(img, int(root.x) + 3, int(size.y * 0.78), 6, 10, Color("ba8c56"))
+		_disc(img, int(root.x) + 4, int(size.y * 0.78), 4, 8, Color("3d3b30"))
+	_outline(img, palette[0])
+	return img
+
 
 static func _make_broadleaf(blossom: bool, fruit: bool, variant: int = 0, kind: String = "oak") -> Image:
 	var img := Image.create(58, 76, false, Image.FORMAT_RGBA8)

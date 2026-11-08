@@ -20,6 +20,7 @@ func _run() -> void:
 	_check_planting()
 	_check_road_buildings()
 	_check_composition()
+	_check_arboretum()
 	_check_prop_bases()
 	_check_routes()
 	_check_depth()
@@ -88,6 +89,47 @@ func _check_composition() -> void:
 				white_pixels += 1
 	_check(boat.get_width() >= 250 and white_pixels > 8000, "Enlarged sand boat includes a substantial white canvas sail")
 
+func _check_arboretum() -> void:
+	var poplars := get_nodes_in_group("trees").filter(func(t): return t.get_meta("species", "") == "poplar")
+	var ancient := get_nodes_in_group("trees").filter(func(t): return t.get_meta("species", "") == "ancient")
+	_check(poplars.size() == 12, "The poplar grove contains two columns and six full rows (%d/12)" % poplars.size())
+	var positions: Array[Vector2] = []
+	for tree: Sprite2D in poplars:
+		positions.append(tree.position)
+	var aligned := true
+	var missing: Array[Vector2] = []
+	for row in 6:
+		for column in 2:
+			var expected := Vector2((87 + column * 17) * 16 + 8, (95 + row * 9) * 16 + 15)
+			if not positions.has(expected):
+				missing.append(expected)
+				aligned = false
+	_check(aligned, "All poplars follow the regular grid with clear walking aisles: %s" % str(missing))
+	_check(ancient.size() == 1, "One ancient tree stands south of the gym cross-road")
+	var crowns_clear := true
+	for tree: Sprite2D in ancient + poplars:
+		var crown := Rect2(tree.position + tree.offset, tree.texture.get_size())
+		for path: Rect2i in _world._paths:
+			crowns_clear = crowns_clear and not crown.intersects(Rect2(path.position * 16, path.size * 16))
+	_check(crowns_clear, "New tree crowns leave every surrounding road visible")
+	_check(_world._paths.has(Rect2i(80, 53, 122, 4)), "Gym cross-road connects both sides and divides the two planted areas")
+	_check(_world._paths.has(Rect2i(94, 83, 4, 67)), "Central poplar walk joins the southern road")
+	var blocked_walk := false
+	for y in range(83 * 16, 152 * 16, 4):
+		var feet := Rect2(96 * 16 - 5, y - 2, 10, 8)
+		for solid: Rect2 in _world._solid_rects:
+			blocked_walk = blocked_walk or feet.intersects(solid)
+	_check(not blocked_walk, "The entire poplar avenue is physically walkable")
+	var beds: Array = _world._layout["arboretum"]["beds"]
+	_check(beds.size() == 4, "Northern garden has four grouped flower beds")
+	var bed_clear := true
+	for coordinates: Array in beds:
+		var bed := Rect2i(coordinates[0], coordinates[1], coordinates[2], coordinates[3])
+		for path: Rect2i in _world._paths:
+			bed_clear = bed_clear and not bed.intersects(path)
+	_check(bed_clear, "Flower groups leave the garden paths clear")
+
+
 func _check_prop_bases() -> void:
 	var missing := 0
 	for prop: Sprite2D in get_nodes_in_group("solid_props"):
@@ -142,10 +184,15 @@ func _check_sweeps() -> void:
 		["tree trunk", trunk],
 		["landmark", prop.get_meta("footprint")],
 		["enlarged sailing boat", boat.get_meta("footprint")],
-		["teaching building", Rect2(2720, 480, 544, 224)],
-		["pond water", Rect2(2448, 1936, 160, 192)],
+		["teaching building", Rect2(3296, 480, 544, 224)],
+		["pond water", Rect2(3024, 1936, 160, 192)],
 		["campus wall", Rect2(288, 224, 32, 500)],
 	]
+	for new_tree: Sprite2D in get_nodes_in_group("trees"):
+		if new_tree.get_meta("species", "") in ["ancient", "poplar"]:
+			cases.append([new_tree.get_meta("species"), new_tree.get_meta("footprint")])
+			if cases.size() == 8:
+				break
 	_player.set_physics_process(false)
 	_player.collision_mask = 1
 	for entry: Array in cases:

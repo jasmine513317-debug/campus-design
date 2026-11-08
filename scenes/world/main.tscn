@@ -13,7 +13,7 @@ z_index = -10
 script = ExtResource("1_world")
 
 [node name="Player" type="CharacterBody2D" parent="."]
-position = Vector2(3328, 2488)
+position = Vector2(3904, 2488)
 script = ExtResource("2_player")
 estate_path = NodePath("../World")
 

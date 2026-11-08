@@ -2,21 +2,49 @@ extends Node2D
 ## One physical building part, sorted at its southern foundation.
 const TILE := 16
 const FLOORS := 5
+const DAY_LIGHT := preload("res://scripts/world/day_light.gd")
 var part := Rect2i()
 var building: Dictionary = {}
 var _wall_tex: Texture2D
 var _roof_tex: Texture2D
 var _paving_tex: Texture2D
+var _glow_layer: Node2D
+var _lit_panes: Array[Rect2] = []
 
 func _ready() -> void:
 	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	_wall_tex = PixelArt.tile_texture("wall_plaster")
 	_roof_tex = PixelArt.tile_texture("roof_concrete")
 	_paving_tex = PixelArt.tile_texture("paving")
+	_glow_layer = Node2D.new()
+	var emissive := CanvasItemMaterial.new()
+	emissive.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	_glow_layer.material = emissive
+	_glow_layer.draw.connect(_draw_window_glow)
+	add_child(_glow_layer)
+	GameClock.time_changed.connect(_set_window_light)
+	_set_window_light(GameClock.hour(), GameClock.minute())
 
 func _draw() -> void:
+	_lit_panes.clear()
 	draw_set_transform(-position)
 	_draw_part(part, building)
+	_glow_layer.queue_redraw()
+
+
+func _set_window_light(hour: int, minute: int) -> void:
+	var amount := DAY_LIGHT.lantern_strength(hour, minute)
+	_glow_layer.visible = amount > 0.01
+	_glow_layer.modulate.a = amount * 0.84
+
+
+func _draw_window_glow() -> void:
+	_glow_layer.draw_set_transform(-position)
+	for pane: Rect2 in _lit_panes:
+		_glow_layer.draw_rect(pane, Color("e1a668"))
+		_glow_layer.draw_rect(Rect2(pane.position, Vector2(pane.size.x, 1)), Color("ffe8ad"))
+		if pane.size.x >= 6:
+			_glow_layer.draw_rect(Rect2(pane.get_center().x, pane.position.y, 1, pane.size.y), Color("9c6b51"))
 
 func _draw_glass_link(px: Rect2) -> void:
 	## 两栋楼之间的玻璃连廊：屋顶是玻璃网格，边框是深色金属。
@@ -38,9 +66,9 @@ func _draw_gym(px: Rect2, b: Dictionary) -> void:
 	var roof := Color(str(b.get("roof", "#7d8a92")))
 	var glass := Color(str(b.get("window", "#6f93b0")))
 	var wood := Color("8a6a44")
-	var facade_h := 130.0
+	var facade_h := 210.0
 	var base_eave := px.end.y - facade_h
-	var roof_top := px.position.y + 3.0
+	var roof_top := px.position.y - 61.0
 	var dip := 52.0
 	var mid_x := px.get_center().x
 	var x0 := px.position.x
@@ -98,7 +126,7 @@ func _draw_gym(px: Rect2, b: Dictionary) -> void:
 			sx += 15.0
 	# 9) 立面玻璃带（V 形最低点以下，避免被屋面盖住）
 	var glass_top := base_eave + dip + 8.0
-	for f in 2:
+	for f in 4:
 		var by := glass_top + f * 34.0
 		draw_rect(Rect2(x0 + 22, by, px.size.x - 44, 20), wall.darkened(0.38))
 		draw_rect(Rect2(x0 + 23, by + 1, px.size.x - 46, 18), glass)
@@ -116,7 +144,7 @@ func _draw_gym(px: Rect2, b: Dictionary) -> void:
 		draw_rect(Rect2(ex2 - 28, glass_top - 12, 56, 5), wood)
 		draw_rect(Rect2(ex2 - 28, glass_top - 12, 56, 1), wood.lightened(0.3))
 	# 11) 描边 + 根部 AO
-	draw_rect(Rect2(px.position + Vector2(0.5, 0.5), px.size - Vector2(1, 1)), Color("241f1a", 0.55), false, 1.5)
+	draw_rect(Rect2(x0 + 0.5, roof_top, px.size.x - 1, px.end.y - roof_top), Color("241f1a", 0.55), false, 1.5)
 	draw_rect(Rect2(x0 - 3, px.end.y, px.size.x + 6, 6), Color(0.16, 0.12, 0.18, 0.24))
 	draw_rect(Rect2(x0 - 3, px.end.y + 6, px.size.x + 6, 4), Color(0.16, 0.12, 0.18, 0.12))
 
@@ -190,6 +218,11 @@ func _draw_part(r: Rect2i, b: Dictionary) -> void:
 		wall_tex = PixelArt.tile_texture("wall_brick")
 	draw_texture_rect(wall_tex, face_rect, true, wall)
 	draw_rect(face_rect, wall.darkened(0.10), false, 1.0)
+	for band in 4:
+		var shade := float(band) / 4.0
+		draw_rect(Rect2(face_rect.position + Vector2(0, floorf(face_rect.size.y * shade)), Vector2(face_rect.size.x, ceilf(face_rect.size.y / 4.0))), Color(0.22, 0.27, 0.25, shade * 0.11))
+	for seam in range(36, int(roof_rect.size.x) - 8, 48):
+		draw_line((roof_rect.position + Vector2(seam, 4)).floor(), Vector2(roof_rect.position.x + seam, roof_rect.end.y - 3).floor(), Color(0.25, 0.30, 0.29, 0.15), 1)
 
 	var floor_h := facade_h / float(FLOORS)
 	for f in range(1, FLOORS):
@@ -219,6 +252,11 @@ func _draw_part(r: Rect2i, b: Dictionary) -> void:
 			var mx := face_rect.position.x + 10
 			while mx < face_rect.end.x - 10:
 				draw_rect(Rect2(mx, band_y, 2, band_h), wall.darkened(0.34))
+				var span := minf(27, face_rect.end.x - 11 - mx - 2)
+				if span > 1:
+					draw_rect(Rect2(mx + 2, band_y + 2, span, 1), glass.lightened(0.32))
+					if posmod(int(mx / 30) + f * 3, 7) < 2:
+						_lit_panes.append(Rect2(mx + 2, band_y + 2, span, band_h - 4))
 				mx += 30
 		_draw_entrance(Vector2(face_rect.get_center().x, face_rect.end.y), wall, glass)
 	else:
@@ -291,11 +329,15 @@ func _draw_window(pos: Vector2, glass: Color, wall: Color, h: float, w: float, b
 	draw_rect(Rect2(pos + Vector2(1, 1), Vector2(w - 2, 1)), glass.darkened(0.55))
 	draw_rect(Rect2(pos + Vector2(1, h - 1), Vector2(w - 2, 1)), glass.lightened(0.30))
 	draw_rect(Rect2(pos + Vector2(1, 1), Vector2(w * 0.45, h * 0.4)), glass.lightened(0.20))
+	# A short stepped glint keeps the glass readable at the same pixel scale as the actors.
+	for step in mini(3, int(h / 3)):
+		draw_rect(Rect2((pos + Vector2(2 + step, 3 + step * 2)).floor(), Vector2(2, 1)), Color("bad9d8"))
 	# A few drawn curtains and reflected sky panels soften the institutional grid.
 	var room := posmod(int(pos.x / 24) + int(pos.y / 15), 7)
 	if room in [1, 4] and w >= 10 and h >= 8:
 		draw_rect(Rect2(pos + Vector2(1, 2), Vector2(2, h - 3)), Color("ded4b7"))
 		draw_rect(Rect2(pos + Vector2(w - 3, 2), Vector2(2, h - 3)), Color("bcb8a4"))
+		_lit_panes.append(Rect2(pos + Vector2(2, 2), Vector2(w - 4, h - 3)))
 	draw_rect(Rect2(pos + Vector2(w * 0.5 - 0.5, 1), Vector2(1, h - 2)), wall.darkened(0.36))
 	draw_rect(Rect2(pos + Vector2(1, h * 0.5 - 0.5), Vector2(w - 2, 1)), wall.darkened(0.36))
 	draw_rect(Rect2(pos + Vector2(-2, h), Vector2(w + 4, 2)), wall.lightened(0.26))
@@ -308,6 +350,10 @@ func _draw_window(pos: Vector2, glass: Color, wall: Color, h: float, w: float, b
 
 
 func _draw_entrance(pos: Vector2, wall: Color, glass: Color) -> void:
+	var entrance := Rect2(pos + Vector2(-17, -40), Vector2(34, 41))
+	for i in range(_lit_panes.size() - 1, -1, -1):
+		if _lit_panes[i].intersects(entrance):
+			_lit_panes.remove_at(i)
 	draw_rect(Rect2(pos + Vector2(-18, 0), Vector2(36, 4)), Color("c9c2b0"))
 	draw_rect(Rect2(pos + Vector2(-14, -2), Vector2(28, 3)), Color("d9d2c0"))
 	# 三级台阶：每级 4px，带受光面和投影，做出高差
@@ -321,6 +367,9 @@ func _draw_entrance(pos: Vector2, wall: Color, glass: Color) -> void:
 	draw_rect(Rect2(pos + Vector2(-11, -32), Vector2(22, 32)), Color("7d97a8"))
 	draw_rect(Rect2(pos + Vector2(-10, -31), Vector2(20, 30)), Color("8fb4c8"))
 	draw_rect(Rect2(pos + Vector2(-1, -31), Vector2(2, 30)), Color("6a8494"))
+	for side in [-1, 1]:
+		var handle := Vector2(float(side) * 3, -15)
+		draw_rect(Rect2(pos + handle, Vector2(1, 5)), Color("e0c58a"))
 	# 雨棚 + 棚下阴影
 	draw_rect(Rect2(pos + Vector2(-17, -40), Vector2(34, 5)), Color("8b8476"))
 	draw_rect(Rect2(pos + Vector2(-17, -40), Vector2(34, 1)), Color("b8b2a2"))

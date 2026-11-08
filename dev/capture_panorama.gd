@@ -1,9 +1,9 @@
 extends Node
-## A complete, unobstructed campus photograph at 3200 x 1440, from the actual renderer.
+## A complete, unobstructed campus photograph at 3488 x 1440, from the actual renderer.
 
 func _ready() -> void:
 	var viewport := SubViewport.new()
-	viewport.size = Vector2i(3200, 1440)
+	viewport.size = Vector2i(3488, 1440)
 	viewport.world_2d = World2D.new()
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(viewport)
@@ -14,7 +14,7 @@ func _ready() -> void:
 	var player: Node2D = main.get_node("Player")
 	player.set_physics_process(false)
 	player.hide()
-	player.position = Vector2(3200, 1440)
+	player.position = Vector2(3488, 1440)
 	var camera: Camera2D = player.get_node("Camera2D")
 	camera.zoom = Vector2(0.5, 0.5)
 	camera.position_smoothing_enabled = false

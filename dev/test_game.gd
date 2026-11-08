@@ -43,7 +43,7 @@ func _ok(cond: bool, label: String) -> void:
 
 func _check_layout() -> void:
 	var rect: Rect2 = _world.get_world_rect()
-	_ok(rect.size == Vector2(400 * 16, 180 * 16), "世界尺寸 6400x2880")
+	_ok(rect.size == Vector2(436 * 16, 180 * 16), "世界尺寸 6976x2880")
 	var solids: Node = _world.get_node_or_null("Solids")
 	_ok(solids != null and solids.get_child_count() > 200, "静态碰撞体 = %d" % (solids.get_child_count() if solids else 0))
 	_ok(get_tree().get_nodes_in_group("farm_grids").is_empty(), "农田已全部移除")
@@ -88,11 +88,11 @@ func _check_npcs() -> void:
 
 
 func _check_interact() -> void:
-	var sign_pos := Vector2(219 * 16 + 8, 149 * 16 + 8)
+	var sign_pos := Vector2(255 * 16 + 8, 149 * 16 + 8)
 	var msg: String = _world.try_interact(sign_pos)
 	_ok(msg.length() > 0, "校牌可互动：%s" % msg)
-	_ok(_world.zone_name(Vector2(200 * 16, 140 * 16)) == "中心花园", "区域识别：中心花园")
-	_ok(_world.zone_name(Vector2(115 * 16, 100 * 16)) == "400m 操场", "区域识别：操场")
-	_ok(_world.zone_name(Vector2(158 * 16, 70 * 16)) == "篮球场", "区域识别：篮球场")
-	_ok(_world.zone_name(Vector2(158 * 16, 110 * 16)) == "网球场", "区域识别：网球场")
-	_ok(_world.zone_name(Vector2(158 * 16, 130 * 16)) == "小池塘", "区域识别：小池塘")
+	_ok(_world.zone_name(Vector2(236 * 16, 140 * 16)) == "中心花园", "区域识别：中心花园")
+	_ok(_world.zone_name(Vector2(151 * 16, 100 * 16)) == "400m 操场", "区域识别：操场")
+	_ok(_world.zone_name(Vector2(194 * 16, 70 * 16)) == "篮球场", "区域识别：篮球场")
+	_ok(_world.zone_name(Vector2(194 * 16, 110 * 16)) == "网球场", "区域识别：网球场")
+	_ok(_world.zone_name(Vector2(194 * 16, 130 * 16)) == "小池塘", "区域识别：小池塘")

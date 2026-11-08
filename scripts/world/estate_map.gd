@@ -30,6 +30,7 @@ var _blocked: Dictionary = {}
 var _labels: Array = []
 var _props: Array = []
 var _tree_shadows: Array = []
+var _lanterns: Array[Vector2] = []
 var _solids: StaticBody2D
 var _tile_rects: Dictionary = {}
 var _solid_rects: Array[Rect2] = []
@@ -234,13 +235,13 @@ func _draw() -> void:
 	_draw_beds()
 	_draw_garden()
 	_draw_track()
-	_draw_straight_track()
 	_draw_courts()
 	_draw_tennis()
 	_draw_pond()
 	_draw_top_garden()
 	_draw_landscape()
 	_draw_shadows()
+	_draw_arboretum()
 	_draw_boundary()
 	_draw_ground_details()
 
@@ -265,8 +266,10 @@ func _draw_shadows() -> void:
 		var w: float = e[1]
 		var r := Vector2(w * 0.36, w * 0.13)
 		var off := Vector2(w * 0.15, w * 0.09)
-		_ellipse(p + off, r, Color(s, 0.17))
-		_ellipse(p + off * 1.35, r * 1.3, Color(s, 0.07))
+		for layer in 9:
+			var spread := 1.45 - float(layer) * 0.075
+			_ellipse(p + off, r * spread, Color(s, 0.022))
+		_ellipse(p, Vector2(w * 0.08, w * 0.025), Color(s, 0.14))
 
 
 func _grass_name(x: int, y: int) -> String:
@@ -292,6 +295,12 @@ func _lawn_name(x: int, y: int) -> String:
 
 func _draw_ground() -> void:
 	var tex := PixelArt.atlas()
+	var grass_tone := FastNoiseLite.new()
+	grass_tone.seed = 1743
+	grass_tone.frequency = 0.065
+	grass_tone.fractal_octaves = 2
+	var turf_shadow := Color("d0ded0")
+	var turf_light := Color("fff8dd")
 	var in_campus_x0 := _campus.position.x
 	var in_campus_y0 := _campus.position.y
 	var in_campus_x1 := _campus.end.x
@@ -302,7 +311,8 @@ func _draw_ground() -> void:
 			var name := _grass_name(x, y)
 			if x >= in_campus_x0 and x < in_campus_x1 and y >= in_campus_y0 and y < in_campus_y1:
 				name = _lawn_name(x, y)
-			draw_texture_rect_region(tex, Rect2(x * TILE, py, TILE, TILE), _tile_rects[name])
+			var tone := clampf(grass_tone.get_noise_2d(x, y) * 0.65 + 0.5, 0.0, 1.0)
+			draw_texture_rect_region(tex, Rect2(x * TILE, py, TILE, TILE), _tile_rects[name], turf_shadow.lerp(turf_light, tone))
 
 
 func _draw_aprons() -> void:
@@ -365,7 +375,7 @@ func _draw_paths() -> void:
 			for x in range(path.position.x, path.end.x):
 				var cell := Vector2i(x, y)
 				var px := Vector2(x * TILE, y * TILE)
-				draw_texture_rect_region(tex, Rect2(px, Vector2(TILE, TILE)), _tile_rects["asphalt" if _is_ring_path(path) else "paving"])
+				draw_texture_rect_region(tex, Rect2(px, Vector2(TILE, TILE)), _tile_rects["asphalt"])
 				# 路缘石：受光顶面 + 竖直侧面 + 落下投影，做出 2px 高差
 				if not _is_path(cell + Vector2i(0, -1)):
 					draw_rect(Rect2(px.x, px.y, TILE, 1), Color("ece6d8"))
@@ -424,9 +434,7 @@ func _draw_ground_details() -> void:
 			var cell := Vector2i(x, y)
 			if _blocked.has(cell):
 				continue
-			if _path_cells.has(cell):
-				continue
-			if _garden.has_point(cell):
+			if _garden.has_point(cell) or is_walkway(Vector2(cell * TILE + Vector2i(8, 8))):
 				continue
 			var px := Vector2(x * TILE + 4, y * TILE + 6)
 			if h < 40:
@@ -454,6 +462,10 @@ func _build_flower_beds() -> void:
 			var cell := Vector2i(path.position.x + i * 15, path.position.y - 2) if horizontal else Vector2i(path.position.x - 2, path.position.y + i * 15)
 			var r := Rect2(cell.x * TILE - 12, cell.y * TILE - 6, 40, 22)
 			var clear := not _garden.grow(2).has_point(cell)
+			for region in ["north", "south"]:
+				var arboretum: Dictionary = _layout.get("arboretum", {})
+				if arboretum.has(region) and _rect_i(arboretum[region]).has_point(cell):
+					clear = false
 			for corner in [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y), r.get_center()]:
 				if not _free(Vector2i(Vector2(corner) / TILE)) or is_walkway(corner):
 					clear = false
@@ -493,11 +505,10 @@ func _draw_garden() -> void:
 		return
 	var px := Rect2(_garden.position * TILE, _garden.size * TILE)
 	var c := px.get_center()
-	draw_texture_rect(PixelArt.tile_texture("lawn"), px, true)
 	# 中轴大道加宽到 12 格，地标不再拥挤
 	var axis_w := 192.0
 	var axis := Rect2(c.x - axis_w * 0.5, px.position.y, axis_w, px.size.y)
-	draw_texture_rect(_paving_tex, axis, true)
+	draw_texture_rect(_asphalt_tex, axis, true)
 	draw_rect(Rect2(axis.position.x, axis.position.y, 2, axis.size.y), Color("e9e3d2"))
 	draw_rect(Rect2(axis.end.x - 2, axis.position.y, 2, axis.size.y), Color("b9b2a0"))
 	# 轴线两侧花带
@@ -520,10 +531,7 @@ func _draw_garden() -> void:
 	_draw_garden_plants()
 	# 中央环形广场（抬高 2px，带落影）
 	_ellipse(c + Vector2(3, 6), Vector2(86, 86), Color(0.16, 0.12, 0.18, 0.22))
-	_ellipse(c, Vector2(84, 84), Color("c9c2b0"))
-	_ellipse(c, Vector2(78, 78), Color("d9d2c0"))
-	_ellipse(c, Vector2(54, 54), Color("bfb8a6"))
-	_ellipse(c, Vector2(48, 48), Color("d2cbb8"))
+	_draw_medallion(c, 84.0)
 	# 花园外圈：与人行道同材质的铺装收边（去掉原来的绿篱/草地圈，和道路自然衔接）
 	var edge := 2
 	var edge_rects := [
@@ -533,7 +541,7 @@ func _draw_garden() -> void:
 		Rect2i(Vector2i(_garden.end.x - edge, _garden.position.y + edge), Vector2i(edge, _garden.size.y - edge * 2)),
 	]
 	for er: Rect2i in edge_rects:
-		draw_texture_rect(_paving_tex, Rect2(er.position * TILE, er.size * TILE), true)
+		draw_texture_rect(_asphalt_tex, Rect2(er.position * TILE, er.size * TILE), true)
 	draw_rect(Rect2(px.position, px.size), Color("b0a996"), false, 2.0)
 
 
@@ -541,10 +549,10 @@ func _draw_x_walk(center: Vector2, w: float, h: float) -> void:
 	## 花林里的 X 形人行小道：外圈 2 格 + 对角 2 格，窄而连通。
 	var rect := Rect2(center - Vector2(w, h) * 0.5, Vector2(w, h))
 	var t := 32.0
-	draw_texture_rect(_paving_tex, Rect2(rect.position, Vector2(w, t)), true)
-	draw_texture_rect(_paving_tex, Rect2(rect.position + Vector2(0, h - t), Vector2(w, t)), true)
-	draw_texture_rect(_paving_tex, Rect2(rect.position, Vector2(t, h)), true)
-	draw_texture_rect(_paving_tex, Rect2(rect.position + Vector2(w - t, 0), Vector2(t, h)), true)
+	draw_texture_rect(_asphalt_tex, Rect2(rect.position, Vector2(w, t)), true)
+	draw_texture_rect(_asphalt_tex, Rect2(rect.position + Vector2(0, h - t), Vector2(w, t)), true)
+	draw_texture_rect(_asphalt_tex, Rect2(rect.position, Vector2(t, h)), true)
+	draw_texture_rect(_asphalt_tex, Rect2(rect.position + Vector2(w - t, 0), Vector2(t, h)), true)
 	var corners := [
 		rect.position,
 		rect.position + Vector2(w, 0),
@@ -554,17 +562,31 @@ func _draw_x_walk(center: Vector2, w: float, h: float) -> void:
 	for corner: Vector2 in corners:
 		draw_line(corner, center, Color("8f897b"), 44.0)
 		draw_line(corner, center, Color("c9c2b0"), 38.0)
-		draw_line(corner, center, Color("e3cfac"), 32.0)
+		draw_line(corner, center, Color("555b5d"), 32.0)
 		var tangent := (center - corner).normalized()
 		var normal := Vector2(-tangent.y, tangent.x)
 		for step in range(28, int(corner.distance_to(center)) - 20, 22):
 			var p := corner + tangent * step
-			draw_line((p - normal * 14).floor(), (p + normal * 14).floor(), Color("c9b294"), 1)
+			draw_circle(p, 0.7, Color("767a80", 0.4))
 		# 圆角收头，避免岔口露出尖角
 		draw_circle(corner, 19.0, Color("c9c2b0"))
-		draw_circle(corner, 16.0, Color("ddd6c4"))
-	draw_circle(center, 22.0, Color("c9c2b0"))
-	draw_circle(center, 18.0, Color("ddd6c4"))
+		draw_circle(corner, 16.0, Color("555b5d"))
+	_draw_medallion(center, 22.0)
+
+
+func _draw_medallion(center: Vector2, radius: float) -> void:
+	draw_circle(center, radius, Color("9b8c73"))
+	draw_circle(center, radius - 2.0, Color("ebd9b4"))
+	draw_circle(center, radius * 0.82, Color("b7a386"))
+	draw_circle(center, radius * 0.76, Color("dfcaaa"))
+	for i in 8:
+		var direction := Vector2.from_angle(i * TAU / 8.0 - PI * 0.5)
+		var tip := (center + direction * radius * (0.69 if i % 2 == 0 else 0.48)).round()
+		var offset := direction.orthogonal() * radius * 0.16
+		var base := (center + direction * radius * 0.19).round()
+		draw_colored_polygon(PackedVector2Array([center, (base + offset).round(), tip]), Color("758b83"))
+		draw_colored_polygon(PackedVector2Array([center, tip, (base - offset).round()]), Color("b18b67"))
+	draw_circle(center, maxf(2, radius * 0.084), Color("f5e4bb"))
 
 
 func _garden_walk_centers() -> Array[Vector2]:
@@ -654,6 +676,9 @@ func _draw_track() -> void:
 	draw_rect(px, Color("5f8f3d"))
 	_fill_stadium(c, outer_r, half_straight, Color("b2544a"))
 	_fill_stadium(c, inner_r, half_straight, Color("5f9a45"))
+	# Both running surfaces are filled before any lane markings.
+	if _straight_track.has_area():
+		draw_rect(Rect2(_straight_track.position * TILE, _straight_track.size * TILE), Color("b2544a"))
 	# Fine rubber granules follow the actual oval rather than a rectangular tile.
 	for i in 1500:
 		var p := (px.position + Vector2(fmod(i * 73.19, px.size.x), fmod(i * 137.41, px.size.y))).floor()
@@ -661,6 +686,7 @@ func _draw_track() -> void:
 		var distance := p.distance_to(spine)
 		if distance > inner_r + 3 and distance < outer_r - 3:
 			draw_rect(Rect2(p, Vector2(1, 1)), Color("cd7963", 0.5) if i % 2 else Color("91483f", 0.35))
+	_draw_straight_track()
 	for i in range(0, TRACK_LANES + 1):
 		var r := outer_r - lane_w * i
 		_stroke_stadium(c, r, half_straight, Color(0.94, 0.92, 0.86, 0.75), 2.0)
@@ -697,7 +723,7 @@ func _draw_track() -> void:
 	draw_rect(Rect2(px.position - Vector2(6, 6), px.size + Vector2(12, 12)), Color(0.12, 0.20, 0.10, 0.12), false, 6.0)
 
 
-func _stadium_points(c: Vector2, r: float, half_straight: float, steps: int = 28) -> PackedVector2Array:
+func _stadium_points(c: Vector2, r: float, half_straight: float, steps: int = 64) -> PackedVector2Array:
 	var pts := PackedVector2Array()
 	var top := c - Vector2(0, half_straight)
 	var bottom := c + Vector2(0, half_straight)
@@ -807,41 +833,25 @@ func _draw_pond() -> void:
 		return
 	var px := Rect2(_pond.position * TILE, _pond.size * TILE)
 	var c := px.get_center()
-	# 岸边草地
-	draw_rect(px, Color("66704a"))
-	_ellipse(c, px.size * 0.46, Color("c9b083"))
-	_ellipse(c, px.size * 0.43, Color("a8905f"))
-	_ellipse(c, px.size * 0.40, Color("4f97c4"))
-	_ellipse(c, px.size * 0.36, Color("5fa8d0"))
-	_ellipse(c + Vector2(-18, -14), Vector2(26, 12), Color(0.70, 0.88, 0.96, 0.35))
-	for i in 5:
-		var leaf := (c + Vector2(sin(i * 7.1) * 38, cos(i * 4.3) * 50)).floor()
-		_ellipse(leaf + Vector2(1, 1), Vector2(6, 3), Color("386f61"))
-		_ellipse(leaf, Vector2(5, 2), Color("84af75"))
-		draw_rect(Rect2(leaf, Vector2(2, 1)), Color("b9ce8e"))
-		if i % 2 == 0:
-			_draw_flower(leaf - Vector2(0, 2), Color("f1c5c0"))
-	# 白色铁栅栏（小）
-	var white := Color("e9e9e1")
-	var x0 := px.position.x + 6
-	var y0 := px.position.y + 6
-	var x1 := px.end.x - 6
-	var y1 := px.end.y - 6
-	draw_line(Vector2(x0, y0), Vector2(x1, y0), white, 1.5)
-	draw_line(Vector2(x0, y1), Vector2(x1, y1), white, 1.5)
-	draw_line(Vector2(x0, y0), Vector2(x0, y1), white, 1.5)
-	draw_line(Vector2(x1, y0), Vector2(x1, y1), white, 1.5)
-	var step := 32.0
-	var xx := x0
-	while xx <= x1:
-		draw_rect(Rect2(xx - 1, y0 - 4, 2, 8), white)
-		draw_rect(Rect2(xx - 1, y1 - 4, 2, 8), white)
-		xx += step
-	var yy := y0
-	while yy <= y1:
-		draw_rect(Rect2(x0 - 4, yy - 1, 8, 2), white)
-		draw_rect(Rect2(x1 - 4, yy - 1, 8, 2), white)
-		yy += step
+	_draw_pond_bank(c, px.size * 0.40)
+	var fence := px.grow(-6)
+	var shade := Color("758273")
+	var enamel := Color("e7dfc4")
+	for x in [fence.position.x, fence.end.x]:
+		draw_rect(Rect2(x, fence.position.y - 5, 3, fence.size.y + 5), shade)
+		draw_rect(Rect2(x, fence.position.y - 5, 1, fence.size.y + 5), enamel)
+		for i in 6:
+			var y := roundf(lerpf(fence.position.y, fence.end.y, i / 5.0))
+			draw_rect(Rect2(x - 2, y - 8, 5, 10), shade)
+			draw_rect(Rect2(x - 2, y - 8, 4, 2), enamel)
+	for y in [fence.position.y, fence.end.y]:
+		draw_rect(Rect2(fence.position.x, y - 5, fence.size.x, 2), enamel)
+		draw_rect(Rect2(fence.position.x, y - 2, fence.size.x, 2), shade)
+		for i in 6:
+			var x := roundf(lerpf(fence.position.x, fence.end.x, i / 5.0))
+			draw_rect(Rect2(x - 2, y - 7, 5, 9), shade)
+			draw_rect(Rect2(x - 2, y - 8, 4, 2), enamel)
+			draw_rect(Rect2(x - 1, y - 6, 1, 6), enamel)
 
 
 func _draw_straight_track() -> void:
@@ -849,11 +859,14 @@ func _draw_straight_track() -> void:
 	if _straight_track.size.x <= 0:
 		return
 	var px := Rect2(_straight_track.position * TILE, _straight_track.size * TILE)
-	draw_rect(px, Color("b2544a"))
 	var white := Color("eee7d5")
+	var track := Rect2(_track.position * TILE, _track.size * TILE)
+	var tangent_top := track.position.y + track.size.x * 0.5
+	var tangent_bottom := track.end.y - track.size.x * 0.5
 	for i in range(TRACK_LANES + 1):
 		var x := px.position.x + i * TRACK_LANE_WIDTH
-		draw_line(Vector2(x, px.position.y), Vector2(x, px.end.y), Color(white, 0.85), 2)
+		draw_dashed_line(Vector2(x, px.position.y), Vector2(x, tangent_top), Color(white, 0.65), 1.5, 10)
+		draw_dashed_line(Vector2(x, tangent_bottom), Vector2(x, px.end.y), Color(white, 0.65), 1.5, 10)
 	for i in 480:
 		var p := (px.position + Vector2(fmod(i * 19.13, px.size.x), fmod(i * 67.7, px.size.y))).floor()
 		draw_rect(Rect2(p, Vector2(1, 1)), Color("cd7963", 0.3))
@@ -882,16 +895,14 @@ func _draw_top_garden() -> void:
 		return
 	var px := Rect2(_top_garden.position * TILE, _top_garden.size * TILE)
 	var c := px.get_center()
-	draw_texture_rect(PixelArt.tile_texture("lawn"), px, true)
 	# A stroll garden with four lavender beds and a connected pavilion plaza.
 	_ellipse(c + Vector2(0, 3), px.size * Vector2(0.36, 0.32), Color("597344"))
 	_ellipse(c, px.size * Vector2(0.36, 0.32), Color("b9a184"))
-	_ellipse(c, px.size * Vector2(0.35, 0.31), Color("e4cfaa"))
+	_ellipse(c, px.size * Vector2(0.35, 0.31), Color("555b5d"))
 	_ellipse(c, px.size * Vector2(0.30, 0.26), PixelArt.GRASS)
-	draw_texture_rect(_paving_tex, Rect2(c.x - 24, px.position.y, 48, px.size.y), true)
-	draw_texture_rect(_paving_tex, Rect2(px.position.x, c.y - 24, px.size.x, 48), true)
-	_ellipse(c, Vector2(65, 48), Color("d0b18a"))
-	_ellipse(c, Vector2(60, 43), Color("e7d3af"))
+	draw_texture_rect(_asphalt_tex, Rect2(c.x - 24, px.position.y, 48, px.size.y), true)
+	draw_texture_rect(_asphalt_tex, Rect2(px.position.x, c.y - 24, px.size.x, 48), true)
+	_draw_medallion(c, 57.0)
 	for bed: Rect2 in _lavender_beds():
 		draw_rect(bed, Color("89946a"))
 		draw_rect(bed.grow(-3), Color("677a55"))
@@ -909,15 +920,10 @@ func _draw_landscape() -> void:
 		return
 	var px := Rect2(_landscape.position * TILE, _landscape.size * TILE)
 	# 草坪与碎石铺边
-	draw_texture_rect(PixelArt.tile_texture("lawn"), px, true)
 	draw_rect(Rect2(px.position.x, px.end.y - 6, px.size.x, 6), Color("b9b2a0"))
 	# 小湖
 	var lake_c := Vector2(px.position.x + px.size.x * 0.62, px.position.y + px.size.y * 0.58)
-	_ellipse(lake_c + Vector2(3, 4), Vector2(78, 44), Color(0.16, 0.12, 0.18, 0.18))
-	_ellipse(lake_c, Vector2(81, 47), Color("bba581"))
-	_ellipse(lake_c, Vector2(76, 42), Color("4f97c4"))
-	_ellipse(lake_c, Vector2(68, 36), Color("5fa8d0"))
-	_ellipse(lake_c + Vector2(-14, -10), Vector2(24, 12), Color(0.72, 0.9, 0.98, 0.35))
+	_draw_pond_bank(lake_c, Vector2(76, 42))
 	# 假山（左）
 	var rock_c := Vector2(px.position.x + px.size.x * 0.18, px.position.y + px.size.y * 0.55)
 	for i in 4:
@@ -934,6 +940,20 @@ func _draw_landscape() -> void:
 		var p := Vector2(px.position.x + 10 + i * 26, px.end.y - 16 - (i % 3) * 8)
 		_ellipse(p, Vector2(10, 6), Color("4f6a38"))
 		_ellipse(p + Vector2(-2, -2), Vector2(7, 4), Color("65804a"))
+
+func _draw_pond_bank(center: Vector2, radii: Vector2) -> void:
+	_ellipse(center + Vector2(3, 5), radii + Vector2(10, 8), Color("334438", 0.3))
+	_ellipse(center, radii + Vector2(10, 9), Color("878878"))
+	_ellipse(center, radii + Vector2(7, 6), Color("c9bb9d"))
+	_ellipse(center, radii + Vector2(2, 2), Color("546d62"))
+	for i in 32:
+		var direction := Vector2.from_angle(i * TAU / 32.0)
+		var p := (center + direction * (radii + Vector2(5, 4))).round()
+		draw_line(p, p + (direction * 3).round(), Color("898c7b"))
+		if i % 4 == 1:
+			var reed := (center + direction * (radii + Vector2(8, 7))).round()
+			for blade in [-2, 0, 2]:
+				draw_line(reed + Vector2(blade, 0), reed + Vector2(blade * 2, -5 - i % 3), Color("61794e"))
 
 
 # =====================================================================
@@ -986,17 +1006,34 @@ func _spawn_decor() -> void:
 		arch.gate = _gates[0]
 		arch.position = Vector2(arch.gate.get_center().x * TILE, arch.gate.position.y * TILE + 60)
 		get_parent().add_child(arch)
+		_lanterns.append(Vector2((arch.gate.position.x - 4) * TILE + 19, arch.gate.position.y * TILE))
+		_lanterns.append(Vector2((arch.gate.end.x + 1) * TILE + 19, arch.gate.position.y * TILE))
 	_spawn_trees()
+	_spawn_arboretum()
 	_spawn_groves()
 	_spawn_forest_ring()
 	_spawn_props()
 	_spawn_lamps()
 	_spawn_npcs()
+	if _pond.has_area():
+		var pond := Rect2(_pond.position * TILE, _pond.size * TILE)
+		_spawn_water(pond.get_center(), pond.size * 0.40)
+	if _landscape.has_area():
+		var yard := Rect2(_landscape.position * TILE, _landscape.size * TILE)
+		_spawn_water(yard.position + yard.size * Vector2(0.62, 0.58), Vector2(76, 42))
 	var atmosphere := preload("res://scripts/world/campus_atmosphere.gd").new()
 	atmosphere.world = self
 	atmosphere.z_index = 5
 	get_parent().add_child(atmosphere)
 	queue_redraw()
+
+
+func _spawn_water(center: Vector2, radii: Vector2) -> void:
+	var water := preload("res://scripts/art/campus_water.gd").new()
+	water.position = center.round()
+	water.radii = radii.round()
+	water.z_index = -9
+	get_parent().add_child(water)
 
 
 func is_walkway(p: Vector2) -> bool:
@@ -1042,17 +1079,62 @@ func _place_tree(main: Node, cell: Vector2i, kind: String, _forest: bool = false
 	var tex := PixelArt.tree(kind, posmod(cell.x * 7 + cell.y * 13, 3))
 	var sprite := Sprite2D.new()
 	sprite.texture = tex
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	sprite.centered = false
 	sprite.position = Vector2(cell.x * TILE + 8, cell.y * TILE + 15)
 	sprite.offset = Vector2(-tex.get_width() / 2.0, -tex.get_height() + 2)
 	sprite.name = "Tree_%s" % kind
+	sprite.set_meta("species", kind)
 	sprite.add_to_group("trees")
 	main.add_child(sprite)
 	_planted.append(sprite.position)
 	_tree_shadows.append([sprite.position, float(tex.get_width())])
 	var trunk := Rect2(sprite.position + Vector2(-5, -8), Vector2(10, 10))
+	if kind == "ancient":
+		trunk = Rect2(sprite.position + Vector2(-25, -20), Vector2(50, 22))
+	elif kind == "poplar":
+		trunk = Rect2(sprite.position + Vector2(-6, -10), Vector2(12, 12))
 	_add_solid(trunk)
 	sprite.set_meta("footprint", trunk)
+
+
+func _spawn_arboretum() -> void:
+	var garden_data: Dictionary = _layout.get("arboretum", {})
+	if garden_data.is_empty():
+		return
+	for coordinates: Array in garden_data.get("beds", []):
+		var bed := _rect_i(coordinates)
+		for x in range(bed.position.x + 2, bed.end.x - 1, 3):
+			_place_tree(get_parent(), Vector2i(x, bed.position.y + 2), "bush")
+
+
+func _draw_arboretum() -> void:
+	var garden_data: Dictionary = _layout.get("arboretum", {})
+	if garden_data.is_empty():
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 812713
+	var flowers := [Color("a99bc8"), Color("f1d78a"), Color("e4a0af"), Color("e9e5c5")]
+	var beds: Array = garden_data.get("beds", [])
+	for index in beds.size():
+		var cells := _rect_i(beds[index])
+		var bed := Rect2(cells.position * TILE, cells.size * TILE)
+		draw_rect(bed.grow(3), Color("455f43"))
+		draw_rect(bed.grow(1), Color("a69972"), false, 2)
+		draw_rect(bed, Color("58784a"))
+		draw_rect(Rect2(bed.position, Vector2(bed.size.x, 2)), Color("bdba8c"))
+		for i in 200:
+			var p := (bed.position + Vector2(rng.randf_range(8, bed.size.x - 8), rng.randf_range(45, bed.size.y - 8))).floor()
+			draw_rect(Rect2(p + Vector2(-3, 0), Vector2(7, 3)), Color("3d6243"))
+			draw_rect(Rect2(p + Vector2(-2, -2), Vector2(3, 3)), Color("8ba760"))
+			_draw_flower(p, flowers[index % flowers.size()])
+			if i % 3 == 0:
+				_draw_flower(p + Vector2(4, 3), flowers[index % flowers.size()].darkened(0.13))
+	var ancient: Array = garden_data["ancient"]
+	var center := Vector2(ancient[0] * TILE + 8, ancient[1] * TILE + 15)
+	for i in 160:
+		var p := center + Vector2(rng.randfn(0, 44), rng.randfn(0, 19))
+		draw_rect(Rect2(p.floor(), Vector2(3, 1)), Color("c5a364", 0.5))
 
 
 func _spawn_trees() -> void:
@@ -1182,6 +1264,7 @@ func _spawn_lamps() -> void:
 			sprite.position = Vector2(cell.x * TILE + 8, cell.y * TILE + 14)
 			sprite.offset = Vector2(-tex.get_width() / 2.0, -tex.get_height())
 			main.add_child(sprite)
+			_lanterns.append(sprite.position + Vector2(0, 6 - tex.get_height()))
 			var footprint := prop_footprint("lamp", sprite.position, 12)
 			_add_solid(footprint)
 			sprite.add_to_group("solid_props")
@@ -1198,6 +1281,10 @@ func _spawn_npcs() -> void:
 		[Vector2(252, 22), Vector2(374, 22), Vector2(374, 98), Vector2(290, 98), Vector2(290, 107), Vector2(268, 107), Vector2(268, 98), Vector2(252, 98)],
 	]
 	var shirts := [Color("c05a4a"), Color("4a9a6a"), Color("d9a13a"), Color("6a5aa8"), Color("d97a9a"), Color("3a8fb5")]
+	for route: Array in routes:
+		for j in route.size():
+			if route[j].x >= 80:
+				route[j].x += 36
 	var hairs := [Color("3a2a1e"), Color("5a3a23"), Color("2a2a2a"), Color("6b4423"), Color("4a3020"), Color("3a2a1e")]
 	var main := get_parent()
 	for i in routes.size():
@@ -1382,6 +1469,12 @@ func _add_label(holder: Node2D, text: String, center_x: float, top_y: float) -> 
 
 
 func zone_name(world_pos: Vector2) -> String:
+	var arboretum: Dictionary = _layout.get("arboretum", {})
+	for region in ["north", "south"]:
+		if arboretum.has(region):
+			var area := _rect_i(arboretum[region])
+			if Rect2(area.position * TILE, area.size * TILE).has_point(world_pos):
+				return "繁花灌木园" if region == "north" else "古树 · 杨树林"
 	for b: Variant in _buildings:
 		var building: Dictionary = b
 		for part: Rect2i in building["parts"]:

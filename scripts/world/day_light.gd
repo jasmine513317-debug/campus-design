@@ -2,15 +2,15 @@ extends CanvasModulate
 ## 昼夜色调：清晨暖、白天正、黄昏橙、夜里偏蓝。HUD 在独立 CanvasLayer，不受影响。
 
 const KEYS := [
-	{"t": 0.0, "c": Color(0.34, 0.40, 0.62)},
-	{"t": 4.5, "c": Color(0.36, 0.42, 0.64)},
-	{"t": 6.0, "c": Color(1.0, 0.98, 0.93)},
-	{"t": 8.0, "c": Color(1.0, 1.0, 0.99)},
-	{"t": 16.0, "c": Color(1.0, 0.99, 0.95)},
-	{"t": 18.5, "c": Color(1.0, 0.87, 0.70)},
-	{"t": 20.0, "c": Color(0.78, 0.70, 0.78)},
-	{"t": 21.5, "c": Color(0.54, 0.56, 0.76)},
-	{"t": 24.0, "c": Color(0.40, 0.46, 0.68)},
+	{"t": 0.0, "c": Color("596a9b")},
+	{"t": 4.5, "c": Color("606c9b")},
+	{"t": 6.0, "c": Color("ffe5cd")},
+	{"t": 8.0, "c": Color("fffcf2")},
+	{"t": 16.0, "c": Color("fff5e1")},
+	{"t": 18.5, "c": Color("ffc895")},
+	{"t": 20.0, "c": Color("aa94bb")},
+	{"t": 21.5, "c": Color("6776a9")},
+	{"t": 24.0, "c": Color("596a9b")},
 ]
 
 
@@ -20,10 +20,12 @@ func _ready() -> void:
 
 
 func _on_time(hour: int, minute: int) -> void:
-	var t := float(hour) + float(minute) / 60.0
-	if hour < 6:
-		t += 24.0
-	color = _sample(t)
+	color = _sample(float(hour) + float(minute) / 60.0)
+
+
+static func lantern_strength(hour: int, minute: int) -> float:
+	var time := float(hour) + float(minute) / 60.0
+	return maxf(1.0 - smoothstep(4.8, 6.5, time), smoothstep(18.4, 20.4, time))
 
 
 func _sample(t: float) -> Color:

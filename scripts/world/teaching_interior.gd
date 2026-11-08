@@ -38,15 +38,10 @@ func _draw() -> void:
 	_interactive.append({"rect": Rect2(656, 326, 38, 82).grow(20), "text": "饮水机的水温刚刚好。"})
 	draw_rect(Rect2(0, 0, 800, 480), Color("514b43"))
 	_draw_tiled_floor(Rect2(32, 32, 736, 416), Color("c9bea7"), 32)
-	_draw_tiled_floor(ROOM_A, FLOOR_A, 32)
-	_draw_tiled_floor(ROOM_B, FLOOR_B, 32)
+	_draw_wood_floor(ROOM_A, FLOOR_A)
+	_draw_wood_floor(ROOM_B, FLOOR_B)
 	_draw_tiled_floor(HALL, HALL_FLOOR, 24)
-	for room: Rect2 in [ROOM_A, ROOM_B]:
-		for y in range(int(room.position.y) + 9, int(room.end.y), 12):
-			draw_line(Vector2(room.position.x, y), Vector2(room.end.x, y), Color("896c51", 0.25), 1)
-			for x in range(int(room.position.x) + ((y / 12) % 2) * 36, int(room.end.x), 72):
-				draw_line(Vector2(x, y - 11), Vector2(x, y), Color("8c6d4d", 0.28), 1)
-		draw_rect(room.grow(-3), Color("805e45"), false, 2)
+	_draw_hall_runner()
 	# Sunlit wall windows with wooden frames and a small leafy plant below each.
 	for x in [80, 330, 456, 706]:
 		draw_rect(Rect2(x - 6, 69, 26, 48), Color("756451"))
@@ -87,6 +82,39 @@ func _draw() -> void:
 		draw_rect(Rect2(x - 4, 294, 8, 3), Color("f1dc9d"))
 		draw_rect(Rect2(x - 22, 298, 44, 2), Color("e6d2a0", 0.12))
 	draw_rect(Rect2(24, 24, 752, 432), Color("51483e"), false, 2.0)
+
+
+func _draw_wood_floor(rect: Rect2, color: Color) -> void:
+	for row in ceili(rect.size.y / 12.0):
+		var y := rect.position.y + row * 12
+		var height := minf(12, rect.end.y - y)
+		var start := int(rect.position.x) - (row % 3) * 20
+		for x in range(start, int(rect.end.x), 60):
+			var left := maxf(x, rect.position.x)
+			var width := minf(x + 60, rect.end.x) - left
+			var pattern := posmod(row * 13 + x * 7, 11)
+			var board := color.lerp(Color("eee0b8"), float(pattern) * 0.013)
+			draw_rect(Rect2(left, y, width, height), board)
+			draw_rect(Rect2(left, y, width, 1), board.lightened(0.11))
+			draw_rect(Rect2(left, y + height - 1, width, 1), board.darkened(0.19))
+			draw_rect(Rect2(left, y, 1, height), board.darkened(0.12))
+			if width >= 24 and height >= 9:
+				draw_rect(Rect2(left + 5 + pattern, y + 4, 8, 1), board.darkened(0.09))
+				draw_rect(Rect2(left + 8 + pattern, y + 7, 5, 1), board.lightened(0.13))
+	draw_rect(rect.grow(-3), Color("805e45"), false, 2)
+
+
+func _draw_hall_runner() -> void:
+	var runner := Rect2(154, 380, 492, 38)
+	draw_rect(Rect2(runner.position + Vector2(1, 2), runner.size), Color("434a45", 0.22))
+	draw_rect(runner, Color("85584b"))
+	draw_rect(runner.grow(-2), Color("ca9b6b"))
+	draw_rect(runner.grow(-4), Color("ac7560"))
+	for x in range(166, 635, 12):
+		draw_rect(Rect2(x, 387, 3, 1), Color("e3b98c"))
+		draw_rect(Rect2(x, 410, 3, 1), Color("e3b98c"))
+		draw_rect(Rect2(x + 2, 396, 2, 5), Color("c58e72"))
+		draw_rect(Rect2(x, 398, 6, 1), Color("c58e72"))
 
 
 func _draw_tiled_floor(rect: Rect2, color: Color, tile: int) -> void:

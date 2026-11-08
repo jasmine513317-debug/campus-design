@@ -1,13 +1,13 @@
 extends CanvasLayer
 ## 校园 HUD：右上角日历时钟，左下角当前位置，左上角操作提示，底部中央提示条。
 
-const C_PANEL := Color("304c49")
-const C_BORDER := Color("9c714b")
+const C_PANEL := Color("263a40")
+const C_BORDER := Color("aa8557")
 const C_GOLD := Color(0.96, 0.82, 0.44)
 const C_INK := Color(0.95, 0.92, 0.81)
 const C_MUTED := Color(0.70, 0.71, 0.58)
-const C_PAPER := Color("f0dfb7")
-const C_PAPER_LIGHT := Color("faebc9")
+const C_PAPER := Color("efe2c5")
+const C_PAPER_LIGHT := Color("f7ebcf")
 const C_PAPER_EDGE := Color("93784e")
 const C_PAPER_INK := Color("463b31")
 
@@ -19,6 +19,7 @@ var _wind_label: Label
 var _loc_label: Label
 var _dial: Control
 var _map_control: Control
+var _map_frame: StyleBoxTexture
 var _toast_panel: PanelContainer
 var _toast_label: Label
 var _hint_panel: PanelContainer
@@ -84,8 +85,8 @@ func _build() -> void:
 
 
 func _build_clock() -> void:
-	var panel := _paper_panel(1.0, 0.0, -282.0, 16.0, 266.0, 132.0)
-	var content := _content(panel, 9)
+	var panel := _paper_panel(1.0, 0.0, -230.0, 16.0, 214.0, 108.0)
+	var content := _content(panel, 10)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 9)
 	content.add_child(row)
@@ -96,7 +97,7 @@ func _build_clock() -> void:
 	_dial.custom_minimum_size = Vector2(58, 61)
 	_dial.draw.connect(func(): _draw_clock_dial())
 	dial_stack.add_child(_dial)
-	_clock_label = _label("06:00", 19, C_PAPER_INK)
+	_clock_label = _label("06:00", 18, C_PAPER_INK)
 	_clock_label.add_theme_constant_override("outline_size", 0)
 	_clock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	dial_stack.add_child(_clock_label)
@@ -117,10 +118,6 @@ func _build_clock() -> void:
 	_wind_label = _label("微风  ↘  东南风", 10, Color("76634c"))
 	_wind_label.add_theme_constant_override("outline_size", 0)
 	info.add_child(_wind_label)
-	var place := _label("校园 · 中心城区", 10, Color("76634c"))
-	place.add_theme_constant_override("outline_size", 0)
-	info.add_spacer(false)
-	info.add_child(place)
 
 
 func _load_minimap_data() -> void:
@@ -132,15 +129,16 @@ func _load_minimap_data() -> void:
 
 
 func _build_minimap() -> void:
+	_map_frame = _wood_frame(C_PAPER)
 	_map_control = Control.new()
 	_map_control.anchor_left = 1.0
 	_map_control.anchor_right = 1.0
 	_map_control.anchor_top = 0.0
 	_map_control.anchor_bottom = 0.0
-	_map_control.offset_left = -492.0
+	_map_control.offset_left = -452.0
 	_map_control.offset_top = 16.0
-	_map_control.offset_right = -300.0
-	_map_control.offset_bottom = 132.0
+	_map_control.offset_right = -242.0
+	_map_control.offset_bottom = 124.0
 	_map_control.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_map_control.draw.connect(func(): _draw_minimap())
 	_root.add_child(_map_control)
@@ -150,11 +148,9 @@ func _draw_minimap() -> void:
 	if _map_control == null:
 		return
 	var size := _map_control.size
-	_map_control.draw_rect(Rect2(Vector2.ZERO, size), C_PAPER_LIGHT)
-	_map_control.draw_rect(Rect2(Vector2.ZERO, size), C_PAPER_EDGE, false, 2.0)
+	_map_control.draw_style_box(_map_frame, Rect2(Vector2.ZERO, size))
 	var font := ThemeDB.fallback_font
-	_map_control.draw_string(font, Vector2(7, 14), "校 园 地 图", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, C_PAPER_INK)
-	var map_rect := Rect2(7, 21, size.x - 14, size.y - 28)
+	var map_rect := Rect2(9, 25, size.x - 18, size.y - 34)
 	var active_estate := get_tree().get_first_node_in_group("estate")
 	if active_estate != null and active_estate.has_method("get_world_rect"):
 		var world_bounds: Rect2 = active_estate.get_world_rect()
@@ -162,12 +158,22 @@ func _draw_minimap() -> void:
 			var indoor_player := get_tree().get_first_node_in_group("player") as Node2D
 			_draw_indoor_minimap(map_rect, indoor_player)
 			return
-	_map_control.draw_rect(map_rect, Color("668a52"))
-	var scale := Vector2(map_rect.size.x / 400.0, map_rect.size.y / 180.0)
+	_map_control.draw_string(font, Vector2(10, 18), "校园导览", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, C_PAPER_INK)
+	_map_control.draw_string(font, Vector2(size.x - 26, 18), "▲ N", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, C_PAPER_INK)
+	var cells: Array = _layout_data.get("size", [400, 180])
+	var map_size := Vector2(cells[0], cells[1])
+	var fit := minf(map_rect.size.x / map_size.x, map_rect.size.y / map_size.y)
+	var scale := Vector2(fit, fit)
+	map_rect = Rect2(map_rect.get_center() - map_size * fit * 0.5, map_size * fit)
+	_map_control.draw_rect(map_rect, Color("637b56"))
 	var campus: Array = _layout_data.get("campus", [18, 14, 364, 142])
-	_map_control.draw_rect(_map_data_rect(campus, map_rect, scale), Color("87a163"))
+	_map_control.draw_rect(_map_data_rect(campus, map_rect, scale), Color("97a877"))
 	var garden: Array = _layout_data.get("garden", [0, 0, 0, 0])
 	_map_control.draw_rect(_map_data_rect(garden, map_rect, scale), Color("8b8a58"))
+	var arboretum: Dictionary = _layout_data.get("arboretum", {})
+	for region in ["north", "south"]:
+		if arboretum.has(region):
+			_map_control.draw_rect(_map_data_rect(arboretum[region], map_rect, scale), Color("62784f"))
 	var track: Array = _layout_data.get("track", [0, 0, 0, 0])
 	_map_control.draw_rect(_map_data_rect(track, map_rect, scale), Color("9c5f50"))
 	for court: Array in _layout_data.get("courts", []):
@@ -185,15 +191,13 @@ func _draw_minimap() -> void:
 	if player != null:
 		var world_cell := player.global_position / 16.0
 		var dot := map_rect.position + Vector2(world_cell.x * scale.x, world_cell.y * scale.y)
-		_map_control.draw_circle(dot, 3.2, Color("f2d16b"))
-		_map_control.draw_arc(dot, 4.2, 0.0, TAU, 12, Color("4f463a"), 1.0)
+		_map_control.draw_circle(dot, 4.2, Color("344441"))
+		_map_control.draw_circle(dot, 2.9, Color("fff0aa"))
 
 
 func _draw_indoor_minimap(outer: Rect2, player: Node2D) -> void:
-	_map_control.draw_rect(Rect2(Vector2.ZERO, _map_control.size), C_PAPER_LIGHT)
-	_map_control.draw_rect(Rect2(Vector2.ZERO, _map_control.size), C_PAPER_EDGE, false, 2.0)
 	var font := ThemeDB.fallback_font
-	_map_control.draw_string(font, Vector2(7, 14), "教学楼室内", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, C_PAPER_INK)
+	_map_control.draw_string(font, Vector2(10, 18), "教学楼导览", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, C_PAPER_INK)
 	var map_h := outer.size.y
 	var map_w := minf(outer.size.x, map_h * 800.0 / 480.0)
 	var map_rect := Rect2(outer.position + Vector2((outer.size.x - map_w) * 0.5, 0), Vector2(map_w, map_h))
@@ -232,7 +236,7 @@ func _draw_clock_dial() -> void:
 		var inner := center + Vector2(cos(a), sin(a)) * 20.0
 		var outer := center + Vector2(cos(a), sin(a)) * (23.0 if i % 2 == 0 else 21.0)
 		_dial.draw_line(inner, outer, Color("877251"), 1.0, false)
-	var day_progress := clampf((float(_dial_hour) + float(_dial_minute) / 60.0 - 6.0) / 20.0, 0.0, 1.0)
+	var day_progress := clampf((float(_dial_hour) + float(_dial_minute) / 60.0 - 6.0) / 12.0, 0.0, 1.0)
 	var marker_angle := PI + day_progress * PI
 	var marker := center + Vector2(cos(marker_angle), sin(marker_angle)) * 24.0
 	if _dial_hour >= 6 and _dial_hour < 18:
@@ -249,9 +253,9 @@ func _draw_clock_dial() -> void:
 
 
 func _build_location() -> void:
-	var panel := _panel(0.0, 1.0, 20.0, -56.0, 240.0, 36.0)
-	var content := _content(panel, 6)
-	_loc_label = _label("当前位置：校园", 11, C_INK)
+	var panel := _panel(0.0, 1.0, 16.0, -50.0, 194.0, 34.0)
+	var content := _content(panel, 8)
+	_loc_label = _label("◆  校园", 12, C_INK)
 	_loc_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	content.add_child(_loc_label)
 
@@ -265,6 +269,7 @@ func _build_interaction_hint() -> void:
 	_root.add_child(_interaction_panel)
 	var content := _content(_interaction_panel, 5)
 	_interaction_label = _label("查看 · 空格", 11, C_PAPER_INK)
+	_interaction_label.add_theme_constant_override("outline_size", 0)
 	_interaction_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	content.add_child(_interaction_label)
 
@@ -429,20 +434,30 @@ func _update_interaction_hint() -> void:
 
 
 func _build_hint() -> void:
-	_hint_panel = _panel(0.0, 0.0, 20.0, 20.0, 264.0, 76.0)
+	_hint_panel = _panel(0.0, 0.0, 16.0, 16.0, 236.0, 68.0)
 	var content := _content(_hint_panel, 12)
 	var stack := VBoxContainer.new()
 	stack.add_theme_constant_override("separation", 4)
 	content.add_child(stack)
-	stack.add_child(_label("C A M P U S   H O L L O W", 14, C_GOLD))
-	stack.add_child(_label("校 园 漫 游  /  秋 日 来 信", 11, C_INK))
-	var bar := _panel(0.5, 1.0, -290.0, -56.0, 580.0, 36.0)
+	stack.add_child(_label("CAMPUS HOLLOW", 18, C_GOLD))
+	stack.add_child(_label("校园漫游  ·  四季手记", 11, C_INK))
+	var bar := _panel(0.5, 1.0, -236.0, -50.0, 472.0, 34.0)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 16)
-	_content(bar, 9).add_child(row)
-	for text in ["WASD  漫步", "Shift  奔跑", "空格  互动", "+ / −  视野", "F1  提示"]:
-		row.add_child(_label(text, 11, C_INK))
+	row.add_theme_constant_override("separation", 12)
+	_content(bar, 6).add_child(row)
+	for control in [["WASD", "漫步"], ["Shift", "奔跑"], ["空格", "互动"], ["+ / −", "缩放"], ["F1", "提示"]]:
+		var pair := HBoxContainer.new()
+		pair.add_theme_constant_override("separation", 5)
+		var key := PanelContainer.new()
+		var key_style := _flat(Color("364e53"), Color("64766b"), 1)
+		key_style.content_margin_left = 5
+		key_style.content_margin_right = 5
+		key.add_theme_stylebox_override("panel", key_style)
+		key.add_child(_label(control[0], 11, C_GOLD))
+		pair.add_child(key)
+		pair.add_child(_label(control[1], 11, C_INK))
+		row.add_child(pair)
 	bar.set_meta("keyboard_hint", true)
 
 
@@ -583,7 +598,7 @@ func _update_location() -> void:
 	var player := get_tree().get_first_node_in_group("player")
 	if player == null:
 		return
-	_loc_label.text = "当前位置：%s" % str(estate.zone_name((player as Node2D).global_position))
+	_loc_label.text = "◆  %s" % str(estate.zone_name((player as Node2D).global_position))
 
 
 func _toast(text: String) -> void:

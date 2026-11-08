@@ -1,43 +1,78 @@
 extends Node2D
-## Sparse pixel leaves, butterflies and highlights, drawn only near the camera.
+## Camera-local particles and warm pools of lantern light after dusk.
+
+const DAY_LIGHT := preload("res://scripts/world/day_light.gd")
+
 var world: Node2D
+var _lights: Array[PointLight2D] = []
 var _time := 0.0
 var _tick := 0.0
+var _night := 0.0
+var _last_minute := -1
+
+
+func _ready() -> void:
+	var glow := Image.create(128, 128, false, Image.FORMAT_RGBA8)
+	for y in glow.get_height():
+		for x in glow.get_width():
+			var distance := Vector2(x, y).distance_to(Vector2(64, 64)) / 64.0
+			var falloff := pow(maxf(0.0, 1.0 - distance), 1.85)
+			glow.set_pixel(x, y, Color(1, 1, 1, falloff))
+	var texture := ImageTexture.create_from_image(glow)
+	for anchor: Vector2 in world._lanterns:
+		var light := PointLight2D.new()
+		light.position = anchor + Vector2(0, 12)
+		light.texture = texture
+		light.texture_scale = 1.22
+		light.color = Color("ffbd72")
+		add_child(light)
+		_lights.append(light)
+	GameClock.time_changed.connect(_update_light)
+	_update_light(GameClock.hour(), GameClock.minute())
+
+
+func _update_light(hour: int, minute: int) -> void:
+	var clock_minute := hour * 60 + minute
+	if clock_minute == _last_minute:
+		return
+	_last_minute = clock_minute
+	_night = DAY_LIGHT.lantern_strength(hour, minute)
+	for light in _lights:
+		light.enabled = _night > 0.01
+		light.energy = _night * 1.15
+
 
 func _process(delta: float) -> void:
 	_time += delta
 	_tick += delta
-	if _tick > 0.12:
-		_tick = 0
+	if _tick >= 0.10:
+		_tick = 0.0
 		queue_redraw()
+
 
 func _draw() -> void:
 	if world == null:
 		return
-	var view := get_viewport_rect()
-	var inverse := get_viewport().get_canvas_transform().affine_inverse()
-	var visible := Rect2(inverse * view.position, view.size / get_viewport().get_canvas_transform().get_scale()).grow(80)
-	for i in 42:
-		var x := 400.0 + fmod(i * 197.0 + _time * 9, 5550)
-		var y := 400.0 + fmod(i * 131.0 + _time * 6, 2050)
-		var pos := Vector2(x + sin(_time + i) * 9, y).floor()
-		if not visible.has_point(pos):
+	var transform := get_viewport().get_canvas_transform()
+	var visible := Rect2(transform.affine_inverse() * get_viewport_rect().position,
+		get_viewport_rect().size / transform.get_scale()).grow(72)
+	# Anchor drift to actual trees so particles follow the layout.
+	for i in range(0, world._planted.size(), 8):
+		var tree: Vector2 = world._planted[i]
+		if not visible.has_point(tree):
 			continue
-		var c := Color("e3bb76", 0.7) if i % 3 else Color("f4d4bb", 0.75)
-		draw_rect(Rect2(pos, Vector2(2, 1)), c)
-		draw_rect(Rect2(pos + Vector2(1, 1), Vector2(2, 1)), c)
-	for i in 8:
-		var anchor := Vector2(2660 + i * 142, 2135 + (i % 3) * 66)
-		var pos := (anchor + Vector2(sin(_time * 0.8 + i) * 22, cos(_time * 1.2 + i) * 10)).floor()
-		if not visible.has_point(pos):
-			continue
-		var wing := 2 if int(_time * 7 + i) % 2 else 1
-		draw_rect(Rect2(pos - Vector2(wing, 0), Vector2(wing * 2 + 1, 2)), Color("f8df9b"))
-		draw_rect(Rect2(pos, Vector2(1, 3)), Color("816650"))
-	var pond: Rect2i = world._pond
-	var center := Vector2(pond.get_center() * 16)
-	for i in 10:
-		var pos := (center + Vector2(sin(i * 13.2) * 45, cos(i * 7.3) * 64)).floor()
-		if visible.has_point(pos):
-			var length := 2 + int(fmod(_time * 3 + i * 3, 8))
-			draw_line(pos, pos + Vector2(length, 0), Color("c3e9e4", 0.6), 1)
+		var phase := fmod(_time * 0.18 + i * 0.071, 1.0)
+		var p := (tree + Vector2(phase * 40.0 + sin(_time * 1.7 + i) * 6.0, -34.0 + phase * 39.0)).floor()
+		var petal := Color("f1c1ae") if i % 3 else Color("e9bd67")
+		petal.a = sin(phase * PI) * (0.9 - _night * 0.55)
+		draw_rect(Rect2(p, Vector2(2, 1)), petal)
+		draw_rect(Rect2(p + Vector2(1, 1), Vector2(2, 1)), petal)
+		if _night > 0.05:
+			var fly := (tree + Vector2(sin(i + _time * 0.9) * 23.0, cos(i + _time) * 12.0 - 13.0)).floor()
+			var pulse := pow(maxf(0.0, sin(i * 2.3 + _time * 2.2)), 3.0) * _night
+			draw_rect(Rect2(fly - Vector2.ONE, Vector2(4, 4)), Color("f2cb71", pulse * 0.28))
+			draw_rect(Rect2(fly, Vector2(2, 2)), Color("fff2a5", pulse))
+	for anchor: Vector2 in world._lanterns:
+		if _night > 0.01 and visible.has_point(anchor):
+			draw_rect(Rect2(anchor - Vector2(3, 3), Vector2(6, 6)), Color("ffc17d", _night * 0.26))
+			draw_rect(Rect2(anchor - Vector2.ONE, Vector2(2, 2)), Color("fff1b5", _night * 0.72))
